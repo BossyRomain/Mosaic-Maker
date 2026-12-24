@@ -1,0 +1,126 @@
+name: Cache requirements
+
+on:
+  workflow_dispatch:
+    inputs:
+      opencv-version:
+        description: "OpenCV version to cache"
+        required: true
+        default: "5.1.0"
+      qt-version:
+        description: "Qt version to cache"
+        required: true
+        default: "6.12.1"
+  push:
+    branches: ["ci/setup"]
+
+jobs:
+  cache-opencv-linux:
+    name: Cache OpenCV for Linux
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Cache OpenCV
+        id: cache-opencv
+        uses: actions/cache@v6
+        with:
+          key: ${{ runner.os }}-opencv
+          path: ${{ github.workspace }}/libs/opencv
+
+      - name: Install build requirements
+        if: steps.cache-opencv.outputs.cache-hit != 'true' 
+        run: sudo apt update && sudo apt install -y cmake ninja-build build-essential
+
+      - name: Build OpenCV
+        if: steps.cache-opencv.outputs.cache-hit != 'true'
+        run: |
+          chmod a+x ./scripts/install_opencv.sh
+          ./scripts/install_opencv.sh ${{ inputs.opencv-version }}
+
+  cache-qt-linux:
+    name: Cache Qt for Linux
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Cache Qt
+        id: cache-qt
+        uses: actions/cache@v6
+        with:
+          key: ${{ runner.os }}-qt
+          path: ${{ github.workspace }}/libs/qt
+
+      - name: Install build requirements
+        if: steps.cache-qt.outputs.cache-hit != 'true'
+        run: sudo apt update && sudo apt install -y cmake ninja-build build-essential
+        
+      - name: Build Qt
+        if: steps.cache-qt.outputs.cache-hit != 'true'
+        run: |
+          chmod a+x ./scripts/install_qt.sh
+          ./scripts/install_qt.sh ${{ inputs.qt-version }}
+
+  cache-opencv-windows:
+    name: Cache OpenCV for Windows
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Cache OpenCV
+        id: cache-opencv
+        uses: actions/cache@v6
+        with:
+          key: ${{ runner.os }}-opencv
+          path: ${{ github.workspace }}\libs\opencv
+
+      - name: Install build requirements
+        if: steps.cache-opencv.outputs.cache-hit != 'true'
+        uses: lukka/get-cmake@latest
+        with:
+          cmakeVersion: "4.3.0"
+          ninjaVersion: latest
+        
+      - name: Set up MinGW
+        uses: egor-tensin/setup-mingw@v3
+        with:
+          platform: x64
+
+      - name: Build OpenCV
+        if: steps.cache-opencv.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          Set-ExecutionPolicy Unrestricted
+          ${{ github.workspace }}\scripts\install_opencv.ps1 ${{ inputs.opencv-version }}
+
+
+  cache-qt-windows:
+    name: Cache Qt for Windows
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Cache Qt
+        id: cache-qt
+        uses: actions/cache@v6
+        with:
+          key: ${{ runner.os }}-qt
+          path: ${{ github.workspace }}\libs\qt
+
+      - name: Install build requirements
+        if: steps.cache-qt.outputs.cache-hit != 'true'
+        uses: lukka/get-cmake@latest
+        with:
+          cmakeVersion: "4.3.0"
+          ninjaVersion: latest
+        
+      - name: Set up MinGW
+        uses: egor-tensin/setup-mingw@v3
+        with:
+          platform: x64
+        
+      - name: Build Qt
+        if: steps.cache-qt.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          Set-ExecutionPolicy Unrestricted
+          ${{ github.workspace }}\scripts\install_qt.ps1 ${{ inputs.qt-version }}
