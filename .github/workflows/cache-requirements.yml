@@ -11,8 +11,6 @@ on:
         description: "Qt version to cache"
         required: true
         default: "6.12.1"
-  push:
-    branches: ["ci/setup"]
 
 jobs:
   cache-opencv-linux:
