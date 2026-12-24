@@ -18,7 +18,7 @@ files=$(find app/ tests/ -type f \( -name "*.cpp" -o -name "*.h" \))
 
 info "Format code"
 
-clang-format-22 -Werror -i --style=file $files
+clang-format -Werror -i --style=file $files
 
 if [ $? -ne 0 ]; then
     error "Failed to format code"
