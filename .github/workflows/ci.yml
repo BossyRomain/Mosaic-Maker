@@ -1,0 +1,103 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - main
+    types:
+      - opened
+      - synchronize
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  code-format:
+    name: Check code format
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install clang-format
+        run: sudo apt update && sudo apt install -y clang-format-22
+
+      - name: Check code is formatted
+        run: clang-format-22 -Werror --dry-run --style=file $(find app/ tests/ -type f \( -name "*.cpp" -o -name "*.h" \))
+
+  static-code-analysis:
+    name: Static code analysis
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install cppcheck
+        run: sudo apt update && sudo apt install -y cppcheck
+
+      - name: Run static code analysis
+        run: |
+          cppcheck --enable=all --error-exitcode=1 --language=c++ \
+          --library=opencv2 --library=qt --library=googletest \
+          --suppress=missingInclude --suppress=missingIncludeSystem \
+          --suppress=unusedStructMember --suppress=unusedFunction \
+          --suppress=unmatchedSuppression --std=c++17 $(find app/ tests/ -type f \( -name "*.cpp" -o -name "*.h" \))
+
+  tests:
+    name: Build and run tests
+    needs: [code-format, static-code-analysis]
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install build requirements
+        run: |
+          sudo apt update && sudo apt install -y cmake \
+                                                 build-essential \
+                                                 libfontconfig1-dev \
+                                                 libfreetype-dev \
+                                                 libgtk-3-dev \
+                                                 libx11-dev \
+                                                 libx11-xcb-dev \
+                                                 libxcb-cursor-dev \
+                                                 libxcb-glx0-dev \
+                                                 libxcb-icccm4-dev \
+                                                 libxcb-image0-dev \
+                                                 libxcb-keysyms1-dev \
+                                                 libxcb-randr0-dev \
+                                                 libxcb-render-util0-dev \
+                                                 libxcb-shape0-dev \
+                                                 libxcb-shm0-dev \
+                                                 libxcb-sync-dev \
+                                                 libxcb-util-dev \
+                                                 libxcb-xfixes0-dev \
+                                                 libxcb-xkb-dev \
+                                                 libxcb1-dev \
+                                                 libxext-dev \
+                                                 libxfixes-dev \
+                                                 libxi-dev \
+                                                 libxkbcommon-dev \
+                                                 libxkbcommon-x11-dev \
+                                                 libxrender-dev
+      
+      - name: Install OpenCV
+        uses: actions/cache/restore@v5
+        with:
+          key: ${{ runner.os }}-opencv
+          path: ${{ github.workspace }}/libs/opencv
+      
+      - name: Install Qt
+        uses: actions/cache/restore@v5
+        with:
+          key: ${{ runner.os }}-qt
+          path: ${{ github.workspace }}/libs/qt
+
+      - name: Build tests
+        run: |
+          cmake -S . -B build -DQt6_DIR=${{ github.workspace }}/libs/qt/lib/cmake/Qt6 -DOpenCV_DIR=${{ github.workspace }}/libs/opencv/lib/cmake/opencv5
+          cmake --build build --target mosaic-maker-tests --parallel $(nproc)
+
+      - name: Run tests
+        run: |
+          ./build/tests/mosaic-maker-tests
+        env:
+          QT_QPA_PLATFORM: offscreen
