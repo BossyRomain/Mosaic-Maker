@@ -1,0 +1,119 @@
+name: CD
+
+on:
+  release:
+    types:
+      - created
+
+permissions:
+  contents: write
+
+jobs:
+  package-linux:
+    name: Package for Linux
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install build dependencies
+        run: |
+          sudo apt update && sudo apt install -y cmake \
+                                                 build-essential \
+                                                 alien \
+                                                 libfontconfig1-dev \
+                                                 libfreetype-dev \
+                                                 libgtk-3-dev \
+                                                 libx11-dev \
+                                                 libx11-xcb-dev \
+                                                 libxcb-cursor-dev \
+                                                 libxcb-glx0-dev \
+                                                 libxcb-icccm4-dev \
+                                                 libxcb-image0-dev \
+                                                 libxcb-keysyms1-dev \
+                                                 libxcb-randr0-dev \
+                                                 libxcb-render-util0-dev \
+                                                 libxcb-shape0-dev \
+                                                 libxcb-shm0-dev \
+                                                 libxcb-sync-dev \
+                                                 libxcb-util-dev \
+                                                 libxcb-xfixes0-dev \
+                                                 libxcb-xkb-dev \
+                                                 libxcb1-dev \
+                                                 libxext-dev \
+                                                 libxfixes-dev \
+                                                 libxi-dev \
+                                                 libxkbcommon-dev \
+                                                 libxkbcommon-x11-dev \
+                                                 libxrender-dev
+
+      - name: Install Qt
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ github.workspace }}/libs/qt
+          key: ${{ runner.os }}-qt
+    
+      - name: Install OpenCV
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ github.workspace }}/libs/opencv
+          key: ${{ runner.os }}-opencv
+
+      - name: Build app
+        run: |
+          cmake -S . -B build -DCPACK_PACKAGE_VERSION=${{ github.ref_name }} \
+          -DQt6_DIR=${{ github.workspace }}/libs/qt/lib/cmake/Qt6 -DOpenCV_DIR=${{ github.workspace }}/libs/opencv/lib/cmake/opencv5
+      
+      - name: Build DEB and RPM packages
+        run: |
+          cd build
+          cpack -G "DEB;RPM"
+    
+      - name: Upload packages to release
+        uses: softprops/action-gh-release@v3
+        with:
+          files: |
+            ${{ github.workspace }}/build/mosaic-maker*.deb
+            ${{ github.workspace }}/build/mosaic-maker*.rpm
+
+  package-windows:
+    name: Package for Windows
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install build requirements
+        uses: lukka/get-cmake@latest
+        with:
+          cmakeVersion: "4.3.0"
+          ninjaVersion: latest
+        
+      - name: Set up MinGW
+        uses: egor-tensin/setup-mingw@v3
+        with:
+          platform: x64
+
+      - name: Install Qt
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ github.workspace }}\libs\qt
+          key: ${{ runner.os }}-qt
+    
+      - name: Install OpenCV
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ github.workspace }}\libs\opencv
+          key: ${{ runner.os }}-opencv
+
+      - name: Build app
+        shell: pwsh
+        run: |
+          cmake -S . -B build -G "Ninja" -DCPACK_PACKAGE_VERSION="${{ github.ref_name }}" `
+          -DQt6_DIR="${{ github.workspace }}\libs\qt\lib\cmake\Qt6" -DOpenCV_DIR="${{ github.workspace }}\libs\opencv\x64\mingw\staticlib"
+          cmake --build build --target mosaic-maker
+          Rename-Item -Path "${{ github.workspace }}\build\app\mosaic-maker.exe" -NewName "mosaic-maker-${{ github.ref_name }}.exe"
+    
+      - name: Upload executable to release
+        uses: softprops/action-gh-release@v3
+        with:
+          files: |
+            ${{ github.workspace }}\build\app\mosaic-maker*.exe
